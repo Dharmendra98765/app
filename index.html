@@ -355,6 +355,7 @@ async function showPages(sub, admin){
   ov.innerHTML = `<div class="ovbar"><b>${esc(sub.name)} · ${esc(sub.title)} · ${t("pagesN", sub.pages)}</b><button class="btn sm" id="ovx">${t("close")}</button></div>
     ${admin ? `<form class="ovform" id="ovf"><label>${t("marksF")} <input id="om" type="number" step="0.5" min="0" value="${sub.marks ?? ""}"></label><label>${t("maxF")} <input id="ox" type="number" min="1" value="${sub.max ?? ""}"></label>
       <textarea id="ofb" placeholder="${t("fbT")}">${esc(sub.feedback||"")}</textarea><button class="btn gold sm">${t("saveCheck")}</button>${sub.cleaned ? "" : `<button type="button" class="btn ghost sm" id="odel" style="color:var(--red)">🗑 ${t("delCopy")}</button>`}</form>` : ""}
+    ${sub.status === "checked" ? `<div class="hwres" style="margin:0;border-radius:0;max-height:35vh;overflow:auto;flex:none"><b>${sub.max ? `✅ ${sub.marks ?? "–"}/${sub.max}` : "✅"}</b>${sub.qs?.length ? ` · ${qsLine(sub.qs)}` : ""}${sub.feedback ? `<div><b>${t("fbT")}:</b> ${esc(sub.feedback)}</div>` : ""}${qsNotes(sub.qs)}</div>` : ""}
     <div class="ovbody">${t("loading")}</div>`;
   document.body.append(ov); ov.querySelector("#ovx").onclick = () => ov.remove();
   if (admin) ov.querySelector("#ovf").onsubmit = async e => { e.preventDefault(); const m = ov.querySelector("#om").value, x = ov.querySelector("#ox").value;
@@ -783,6 +784,7 @@ const TH = {
   dlPdf:["Download","Download","डाउनलोड"], pdfFail:["Could not open the PDF – check internet","PDF nahi khula – internet check karein","PDF नहीं खुला – इंटरनेट जाँचें"],
   openPdf:["Open PDF","PDF kholein","PDF खोलें"], pdfFile:["PDF file (choose from phone)","PDF file (phone se chunein)","PDF फ़ाइल (फ़ोन से चुनें)"],
   pdfUp:["Saving PDF in the app…","PDF app mein save ho rahi hai…","PDF ऐप में सेव हो रही है…"], pdfBig:["PDF is too big (max 15 MB)","PDF bahut badi hai (max 15 MB)","PDF बहुत बड़ी है (अधिकतम 15 MB)"],
+  chkT:["Checked homework ({0})","Check ho chuka homework ({0})","जाँचा गया होमवर्क ({0})"],
   delCopy:["Delete copy","Copy delete karein","कॉपी हटाएँ"], delSure:["Sure? Tap again","Pakka? Dobara dabayein","पक्का? फिर दबाएँ"],
   delDone:["Copy deleted – marks & feedback kept","Copy delete ho gayi – marks aur feedback rahenge","कॉपी हट गई – अंक और फ़ीडबैक रहेंगे"]
 };
@@ -847,10 +849,12 @@ A.hw = async () => {
         return `<div class="item"><div class="main"><b>${esc(s.name)}</b><span>${sx}</span></div>${x ? `<button class="btn ghost sm" data-act="subView" data-id="${x.id}">👁 ${t("viewCopy")}</button>` : ""}<button class="pa ${d?"P":"A"}" style="${d?"":"background:#EEF1F5;color:var(--sec)"}" data-act="hwTog" data-id="${s.id}">${d?"✓":"✗"}</button></div>`; }).join("")}</div>
         <div class="row" style="margin-top:12px"><button class="btn gold" data-act="hwSave">${t("save")}</button><button class="btn ghost" data-act="hwClose">${t("close")}</button></div>
         ${notDone.length ? `<h3>${t("hwNotDone")}</h3><div class="list">${notDone.map(s => `<div class="item"><div class="main"><b>${esc(s.name)}</b></div><a class="btn wa sm" target="_blank" rel="noopener" href="${wa(s.phone, `${greet(s)}\n${t("m_hw", s.name, h.title, fmtDL(h.due))}\n${sign()}`)}">WhatsApp</a></div>`).join("")}</div>` : ""}</div>`; } }
-  let pend = []; try { pend = await listPendingSubs(); } catch(e){}
+  let pend = [], chk = []; try { pend = await listPendingSubs(); } catch(e){}
+  try { chk = (await DB.list("hwsubs", ["status","checked"])).sort((a,b) => (b.cts||0) - (a.cts||0)).slice(0, 40); } catch(e){}
   cleanupSubPages().catch(() => {});
   const pendCard = pend.length ? `<div class="card" style="border:2px solid var(--amber)"><h2>📥 ${t("subsT", pend.length)}</h2><div class="list">${pend.map(x => `<div class="item"><div class="main"><b>${esc(x.name)} · ${thL(x.cls)}</b><span>${esc(x.title)} · ${fmtDL(x.date)} · ${t("pagesN", x.pages)}${x.late ? " · "+t("subLate") : ""}</span></div><button class="btn sm" data-act="subView" data-id="${x.id}">👁 ${t("viewCopy")}</button></div>`).join("")}</div></div>` : "";
-  return `${pendCard}<div class="card"><h2>${t("newHw")}</h2><form class="form" data-act="hwAdd">
+  const chkCard = chk.length ? `<div class="card" style="border:2px solid var(--green)"><h2>✅ ${t("chkT", chk.length)}</h2><div class="list">${chk.map(x => `<div class="item"><div class="main"><b>${esc(x.name)} · ${thL(x.cls)} · ${x.max ? `${x.marks ?? "–"}/${x.max}` : t("subChecked")}</b><span>${esc(x.title)} · ${fmtDL(x.checked)} · ${esc(x.by||"")}</span>${x.feedback ? `<span>${esc(x.feedback.slice(0,140))}${x.feedback.length>140?"…":""}</span>` : ""}</div><button class="btn ghost sm" data-act="subView" data-id="${x.id}">👁 ${t("viewCopy")}</button></div>`).join("")}</div></div>` : "";
+  return `${pendCard}${chkCard}<div class="card"><h2>${t("newHw")}</h2><form class="form" data-act="hwAdd">
       <label class="f">${t("clsF")}${classSelect("hc", c)}</label>
       <label class="f">${t("submitDate")}<input type="date" id="hd" value="${ymd(new Date(Date.now()+864e5))}" required></label>
       <label class="f full">${t("title")}<input id="ht" placeholder="${t("hwPh")}" required></label>
